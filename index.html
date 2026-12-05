@@ -1,13 +1,16 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
+
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>K TOOLS - Escáner QR</title>
+
+  <title>K TOOLS - Escáner QR automático</title>
 
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 
   <style>
+
     body {
       font-family: Arial, sans-serif;
       background: #f0f4f4;
@@ -18,7 +21,12 @@
 
     h1 {
       color: #087e78;
-      font-size: 34px;
+      font-size: 30px;
+      margin: 10px 0;
+    }
+
+    h3 {
+      margin: 8px 0 18px;
     }
 
     button {
@@ -47,33 +55,43 @@
 
     #resultado {
       background: white;
-      padding: 20px;
+      padding: 18px;
       margin-top: 15px;
       border-radius: 12px;
-      font-size: 20px;
+      font-size: 18px;
       overflow-wrap: anywhere;
     }
+
+    .secundario {
+      background: #455a64;
+    }
+
   </style>
+
 </head>
 
 <body>
 
   <h1>K TOOLS</h1>
-  <h3>Escáner QR en directo</h3>
 
-  <button id="inicio" onclick="iniciar()">
-    Activar cámara
-  </button>
+  <h3>Escáner QR automático</h3>
 
   <div id="reader"></div>
 
-  <button id="detener" onclick="detener()" disabled>
-    Detener cámara
+  <div id="resultado">
+    Iniciando cámara...
+  </div>
+
+  <button id="inicio" onclick="iniciar()" hidden>
+    Activar cámara
   </button>
 
-  <div id="resultado">
-    Presiona Activar cámara para comenzar.
-  </div>
+  <button id="detener"
+          class="secundario"
+          onclick="detener()"
+          hidden>
+    Detener cámara
+  </button>
 
   <button id="copiar" onclick="copiarCodigo()" hidden>
     Copiar código
@@ -84,15 +102,23 @@
     let lector = null;
     let ocupado = false;
     let codigoDetectado = '';
-
-    const resultado = document.getElementById('resultado');
-    const botonInicio = document.getElementById('inicio');
-    const botonDetener = document.getElementById('detener');
-    const botonCopiar = document.getElementById('copiar');
-
+    let procesandoQR = false;
     let origenPadre = null;
 
+    const resultado =
+      document.getElementById('resultado');
+
+    const botonInicio =
+      document.getElementById('inicio');
+
+    const botonDetener =
+      document.getElementById('detener');
+
+    const botonCopiar =
+      document.getElementById('copiar');
+
     try {
+
       const origen = new URL(
         location.hash.slice(1)
       ).origin;
@@ -106,7 +132,9 @@
           host.endsWith('-script.googleusercontent.com')
         )
       ) {
+
         origenPadre = origen;
+
       }
 
     } catch (error) {}
@@ -119,15 +147,25 @@
         evento.data &&
         evento.data.tipo === 'KTOOLS_RECIBIDO'
       ) {
-        resultado.textContent = 'Producto enviado correctamente.';
+
+        resultado.textContent =
+          'Producto encontrado. Regresando...';
+
         window.close();
+
       }
 
     });
 
     function enviarCodigo(codigo) {
 
+      botonCopiar.hidden = false;
+
       if (window.opener && origenPadre) {
+
+        resultado.textContent =
+          'Código detectado: ' + codigo +
+          '. Enviando producto...';
 
         window.opener.postMessage(
           {
@@ -137,10 +175,6 @@
           origenPadre
         );
 
-        resultado.textContent =
-          'Código detectado: ' + codigo +
-          '. Esperando confirmación...';
-
       } else {
 
         resultado.textContent =
@@ -148,12 +182,12 @@
 
       }
 
-      botonCopiar.hidden = false;
     }
 
     async function copiarCodigo() {
 
       try {
+
         await navigator.clipboard.writeText(
           codigoDetectado
         );
@@ -167,87 +201,111 @@
           'Código: ' + codigoDetectado;
 
       }
+
     }
 
     async function iniciar() {
 
-      if (ocupado || (lector && lector.isScanning)) return;
+      if (
+        ocupado ||
+        procesandoQR ||
+        (lector && lector.isScanning)
+      ) return;
 
       ocupado = true;
-      botonInicio.disabled = true;
+
+      botonInicio.hidden = true;
       botonCopiar.hidden = true;
+
+      resultado.textContent =
+        'Iniciando cámara...';
 
       try {
 
         if (!lector) {
+
           lector = new Html5Qrcode('reader');
+
         }
 
         await lector.start(
 
           { facingMode: 'environment' },
-          { fps: 10, qrbox: 220 },
+
+          {
+            fps: 10,
+            qrbox: 220
+          },
 
           async function(codigo) {
 
-            if (ocupado) return;
+            if (procesandoQR) return;
 
-            ocupado = true;
+            procesandoQR = true;
+
             codigoDetectado = codigo.trim();
 
             if (navigator.vibrate) {
+
               navigator.vibrate(150);
+
             }
+
+            resultado.textContent =
+              'Código detectado: ' + codigoDetectado;
 
             try {
 
               await lector.stop();
               lector.clear();
 
-              enviarCodigo(codigoDetectado);
+            } catch (error) {}
 
-            } catch (error) {
+            botonDetener.hidden = true;
+            botonInicio.hidden = false;
 
-              resultado.textContent =
-                'Código detectado: ' + codigoDetectado;
+            enviarCodigo(codigoDetectado);
 
-              botonCopiar.hidden = false;
+            procesandoQR = false;
 
-            } finally {
-
-              ocupado = false;
-              botonInicio.disabled = false;
-              botonDetener.disabled = !lector.isScanning;
-
-            }
           },
 
           function() {}
 
         );
 
-        resultado.textContent =
-          'Apunta la cámara hacia el QR.';
+        if (!procesandoQR && lector.isScanning) {
 
-        botonDetener.disabled = false;
+          resultado.textContent =
+            'Apunta la cámara hacia el código QR.';
+
+          botonDetener.hidden = false;
+
+        }
 
       } catch (error) {
 
         resultado.textContent =
-          'No se pudo abrir la cámara: ' + error;
+          'Pulsa Activar cámara para continuar.';
 
-        botonInicio.disabled = false;
+        botonInicio.hidden = false;
 
       } finally {
 
         ocupado = false;
 
       }
+
     }
 
     async function detener() {
 
-      if (ocupado || !lector || !lector.isScanning) return;
+      if (
+        ocupado ||
+        procesandoQR ||
+        !lector ||
+        !lector.isScanning
+      ) return;
 
       ocupado = true;
 
@@ -256,7 +314,8 @@
         await lector.stop();
         lector.clear();
 
-        resultado.textContent = 'Cámara detenida.';
+        resultado.textContent =
+          'Cámara detenida.';
 
       } catch (error) {
 
@@ -266,11 +325,21 @@
       } finally {
 
         ocupado = false;
-        botonInicio.disabled = lector.isScanning;
-        botonDetener.disabled = !lector.isScanning;
+
+        botonInicio.hidden = lector.isScanning;
+        botonDetener.hidden = !lector.isScanning;
 
       }
+
     }
+
+    // ACTIVACIÓN AUTOMÁTICA DE LA CÁMARA
+
+    window.addEventListener('load', function() {
+
+      iniciar();
+
+    });
 
   </script>
 
