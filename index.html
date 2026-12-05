@@ -75,80 +75,203 @@
     Presiona Activar cámara para comenzar.
   </div>
 
+  <button id="copiar" onclick="copiarCodigo()" hidden>
+    Copiar código
+  </button>
+
   <script>
+
     let lector = null;
     let ocupado = false;
+    let codigoDetectado = '';
 
     const resultado = document.getElementById('resultado');
     const botonInicio = document.getElementById('inicio');
     const botonDetener = document.getElementById('detener');
+    const botonCopiar = document.getElementById('copiar');
+
+    let origenPadre = null;
+
+    try {
+      const origen = new URL(
+        location.hash.slice(1)
+      ).origin;
+
+      const host = new URL(origen).hostname;
+
+      if (
+        origen.startsWith('https://') &&
+        (
+          host === 'script.google.com' ||
+          host.endsWith('-script.googleusercontent.com')
+        )
+      ) {
+        origenPadre = origen;
+      }
+
+    } catch (error) {}
+
+    window.addEventListener('message', function(evento) {
+
+      if (
+        evento.source === window.opener &&
+        evento.origin === origenPadre &&
+        evento.data &&
+        evento.data.tipo === 'KTOOLS_RECIBIDO'
+      ) {
+        resultado.textContent = 'Producto enviado correctamente.';
+        window.close();
+      }
+
+    });
+
+    function enviarCodigo(codigo) {
+
+      if (window.opener && origenPadre) {
+
+        window.opener.postMessage(
+          {
+            tipo: 'KTOOLS_QR',
+            codigo: codigo
+          },
+          origenPadre
+        );
+
+        resultado.textContent =
+          'Código detectado: ' + codigo +
+          '. Esperando confirmación...';
+
+      } else {
+
+        resultado.textContent =
+          'Código detectado: ' + codigo;
+
+      }
+
+      botonCopiar.hidden = false;
+    }
+
+    async function copiarCodigo() {
+
+      try {
+        await navigator.clipboard.writeText(
+          codigoDetectado
+        );
+
+        resultado.textContent =
+          'Código copiado: ' + codigoDetectado;
+
+      } catch (error) {
+
+        resultado.textContent =
+          'Código: ' + codigoDetectado;
+
+      }
+    }
 
     async function iniciar() {
+
       if (ocupado || (lector && lector.isScanning)) return;
 
       ocupado = true;
       botonInicio.disabled = true;
+      botonCopiar.hidden = true;
 
       try {
+
         if (!lector) {
           lector = new Html5Qrcode('reader');
         }
 
         await lector.start(
+
           { facingMode: 'environment' },
           { fps: 10, qrbox: 220 },
-          async function(codigo) {
-            if (ocupado) return;
-            ocupado = true;
 
-            resultado.textContent = 'Código detectado: ' + codigo;
+          async function(codigo) {
+
+            if (ocupado) return;
+
+            ocupado = true;
+            codigoDetectado = codigo.trim();
 
             if (navigator.vibrate) {
               navigator.vibrate(150);
             }
 
             try {
+
               await lector.stop();
               lector.clear();
+
+              enviarCodigo(codigoDetectado);
+
             } catch (error) {
-              resultado.textContent += ' — Error al detener cámara.';
+
+              resultado.textContent =
+                'Código detectado: ' + codigoDetectado;
+
+              botonCopiar.hidden = false;
+
             } finally {
+
               ocupado = false;
               botonInicio.disabled = false;
               botonDetener.disabled = !lector.isScanning;
+
             }
           },
+
           function() {}
+
         );
 
-        resultado.textContent = 'Apunta la cámara hacia el QR.';
+        resultado.textContent =
+          'Apunta la cámara hacia el QR.';
+
         botonDetener.disabled = false;
 
       } catch (error) {
-        resultado.textContent = 'No se pudo abrir la cámara: ' + error;
+
+        resultado.textContent =
+          'No se pudo abrir la cámara: ' + error;
+
         botonInicio.disabled = false;
+
       } finally {
+
         ocupado = false;
+
       }
     }
 
     async function detener() {
+
       if (ocupado || !lector || !lector.isScanning) return;
 
       ocupado = true;
 
       try {
+
         await lector.stop();
         lector.clear();
+
         resultado.textContent = 'Cámara detenida.';
+
       } catch (error) {
-        resultado.textContent = 'No se pudo detener la cámara.';
+
+        resultado.textContent =
+          'No se pudo detener la cámara.';
+
       } finally {
+
         ocupado = false;
         botonInicio.disabled = lector.isScanning;
         botonDetener.disabled = !lector.isScanning;
+
       }
     }
+
   </script>
 
 </body>
